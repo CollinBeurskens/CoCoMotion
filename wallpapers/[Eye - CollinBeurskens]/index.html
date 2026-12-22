@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Eye</title>
+<meta name="claude:search" content="An animated ASCII art eye with a fiery iris and glitch effects on a black background that follows the cursor or finger. It blinks, and the pupil widens and narrows.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="An eye that follows your cursor"></canvas>
+<script>
+const cv = document.getElementById('c'), out = cv.getContext('2d');
+const buf = document.createElement('canvas'), g = buf.getContext('2d', {willReadFrequently: true});
+const RAMP = ' .:-=+*#%@', NOISE = '01<>/\\|{}$&';
+let CW, CH;
+const TAU = Math.PI * 2, BG = '#000', R = 330, IR = 118;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function layer(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d')); return c;
+}
+function radial(x, y, r0, r1, stops, ctx = g) {
+  const gr = ctx.createRadialGradient(x, y, r0, x, y, r1);
+  stops.forEach(s => gr.addColorStop(s[0], s[1])); return gr;
+}
+function disc(ctx, x, y, r, fill) {
+  ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+}
+function strand(ctx, pts, w, col) {
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(...pts[0]);
+  pts.slice(1).forEach(p => ctx.lineTo(...p)); ctx.stroke();
+}
+
+/* options: ?color=blue&shape=round&nervousness=8, or #blue-round-8 */
+const SHAPES = { // inner corner, outer corner, upper lid, lower lid
+  hunter: [[-345, 40], [350, -60], [-72, -138], [112, 112]],
+  almond: [[-330, 25], [335, -32], [-155, -185], [150, 150]],
+  round:  [[-275, 8], [275, -8], [-230, -230], [215, 215]]
+};
+// a typed # (color=#ffffff) starts the URL fragment, so join both parts and drop it
+const opts = Object.fromEntries(new URLSearchParams((location.search + location.hash).replace(/=(#|%23)/gi, '=')));
+for (const v of location.search ? [] : location.hash.slice(1).split('-').filter(Boolean)) {
+  if (/^\d{1,2}$/.test(v)) opts.nervousness = v;
+  else if (Object.hasOwn(SHAPES, v.toLowerCase())) opts.shape = v;
+  else opts.color = v;
+}
+addEventListener('hashchange', () => location.reload());
+const asked = (opts.shape || '').toLowerCase();
+const shape = Object.hasOwn(SHAPES, asked) ? asked : 'hunter';
+const nerve = (clamp(Number(opts.nervousness) || 4, 1, 10) - 1) / 9;
+const EYE = {blue: '#2f8cff', green: '#35b85a', brown: '#8a4b1f', hazel: '#9a7b2d', grey: '#8d9aa6', gray: '#8d9aa6', amber: '#ffa200', red: '#e01b12', purple: '#8b3dff'};
+let color = (opts.color || '').toLowerCase();
+color = Object.hasOwn(EYE, color) ? EYE[color] : /^([0-9a-f]{3}){1,2}$/.test(color) ? '#' + color : color;
+let tint = null, glow = '255,120,10';
+if (color && CSS.supports('color', color)) {
+  const c = layer(1, 1, x => { x.fillStyle = color; x.fillRect(0, 0, 1, 1); });
+  glow = [...c.getContext('2d').getImageData(0, 0, 1, 1).data].slice(0, 3).join(',');
+  tint = `rgb(${glow})`;
+}
+
+/* iris texture: 512px, radius 250 */
+const iris = layer(512, 512, x => {
+  x.translate(256, 256);
+  disc(x, 0, 0, 250, radial(0, 0, 60, 250, [[0,'#ffb300'],[.3,'#e86a00'],[.6,'#b52200'],[.85,'#5c0800'],[1,'#120100']], x));
+  const fibers = (n, r0, r1, cols, w) => {
+    for (let i = 0; i < n; i++) {
+      const a = rnd(0, TAU), s = rnd(...r0), e = rnd(...r1), pts = [];
+      let j = 0;
+      for (let k = 0; k <= 8; k++) {
+        const r = lerp(s, e, k / 8); j += rnd(-.018, .018);
+        pts.push([Math.cos(a + j) * r, Math.sin(a + j) * r]);
+      }
+      strand(x, pts, rnd(.4, w), cols[i % cols.length]);
+    }
+  };
+  fibers(900, [70,130], [180,245], ['rgba(255,120,20,.38)','rgba(30,0,0,.55)','rgba(255,200,80,.22)'], 2.6);
+  for (let i = 0; i < 90; i++) { // crypts
+    const a = rnd(0, TAU), r = rnd(105, 205);
+    x.save(); x.rotate(a); x.translate(r, 0); x.scale(rnd(1.4, 2.6), 1);
+    disc(x, 0, 0, rnd(3, 9), radial(0, 0, 0, 9, [[0,'rgba(8,18,20,.6)'],[1,'rgba(8,18,20,0)']], x));
+    x.restore();
+  }
+  fibers(700, [55,90], [105,165], ['rgba(255,190,30,.55)','rgba(110,25,0,.55)','rgba(255,240,150,.35)'], 3);
+  for (let i = 0; i < 260; i++) { // collarette
+    const a = i / 260 * TAU, r = 112 + Math.sin(a * 17) * 7 + rnd(-6, 6);
+    disc(x, Math.cos(a) * r, Math.sin(a) * r, rnd(1.5, 4.5), 'rgba(222,178,96,.28)');
+  }
+  for (let i = 0; i < 4000; i++) {
+    const a = rnd(0, TAU), r = rnd(50, 245);
+    disc(x, Math.cos(a) * r, Math.sin(a) * r, rnd(.4, 1.6), i % 2 ? 'rgba(0,0,0,.3)' : 'rgba(255,240,200,.14)');
+  }
+  disc(x, 0, 0, 252, radial(0, 0, 190, 252, [[0,'rgba(5,10,14,0)'],[.7,'rgba(5,12,18,.7)'],[1,'rgba(10,16,20,0)']], x));
+});
+
+if (tint) { // recolour the iris but keep its detail
+  const shapeOf = layer(512, 512, x => x.drawImage(iris, 0, 0)), x = iris.getContext('2d');
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.globalCompositeOperation = 'color'; x.fillStyle = tint; x.fillRect(0, 0, 512, 512);
+  const n = glow.split(',').map(Number);
+  if (Math.max(...n) - Math.min(...n) < 60) { // white, grey and black also need brightness changed
+    const light = (n[0] + n[1] + n[2]) / 765;
+    x.globalCompositeOperation = light > .5 ? 'screen' : 'multiply';
+    x.globalAlpha = Math.abs(light - .5) * 1.4;
+    x.fillRect(0, 0, 512, 512); x.globalAlpha = 1;
+  }
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(shapeOf, 0, 0);
+}
+
+/* veins and mottling, 900px square centred on the eye */
+const veins = layer(900, 900, x => {
+  x.translate(450, 450);
+  function vein(px, py, a, len, w) {
+    for (let i = 0; i < len; i++) {
+      const nx = px + Math.cos(a) * 9, ny = py + Math.sin(a) * 9;
+      strand(x, [[px, py], [nx, ny]], w * (1 - i / len) + .2, 'rgba(150,35,35,.38)');
+      px = nx; py = ny; a += rnd(-.45, .45);
+      if (Math.random() < .08 && w > .6) vein(px, py, a + rnd(-1, 1), (len - i) * .6, w * .6);
+    }
+  }
+  for (let i = 0; i < 34; i++) {
+    const side = i % 2 ? 0 : Math.PI, a = side + rnd(-.9, .9), r = rnd(300, 370);
+    vein(Math.cos(a) * r, Math.sin(a) * r, a + Math.PI, rnd(10, 22), rnd(.6, 2.2));
+  }
+});
+
+/* skin around the eye, fading into the background */
+const skin = layer(2400, 1600, x => {
+  x.fillStyle = BG; x.fillRect(0, 0, 2400, 1600);
+  x.translate(1200, 800); x.scale(1, .78);
+  disc(x, 0, -40, 700, radial(0, -40, 100, 700, [[0,'#3a241d'],[.45,'#24160f'],[.75,'#140e0b'],[1,BG]], x));
+  for (let i = 0; i < 26000; i++) {
+    const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * 620, fade = 1 - r / 620;
+    disc(x, Math.cos(a) * r, Math.sin(a) * r, rnd(.6, 2.4),
+      i % 2 ? `rgba(0,0,0,${.4 * fade})` : `rgba(190,130,105,${.17 * fade})`);
+  }
+});
+
+const lashes = (n, top) => Array.from({length: n}, (_, i) => ({
+  t: clamp((i + rnd(-.6, .6)) / n, .03, .97),
+  len: (top ? rnd(55, 105) : rnd(20, 45)), w: top ? rnd(2.2, 4.5) : rnd(1.2, 2.4), j: rnd(-.18, .18)
+}));
+const upper = lashes(150, true), lower = lashes(85, false);
+
+const [IN, OUT, UP, LOW] = SHAPES[shape];
+function bez(c, t) {
+  const u = 1 - t;
+  return [0, 1].map(k => u*u*u*IN[k] + 3*u*u*t*c[0][k] + 3*u*t*t*c[1][k] + t*t*t*OUT[k]);
+}
+function lidCurve(c, dy = 0) { g.bezierCurveTo(c[0][0], c[0][1] + dy, c[1][0], c[1][1] + dy, OUT[0], OUT[1]); }
+
+function drawLashes(list, curve, top, open) {
+  for (const l of list) {
+    const [x, y] = bez(curve, l.t);
+    const side = (l.t - .45) * 1.7;
+    const dir = top ? 1 : -1;
+    const fall = top ? lerp(1, -1, open) : 1; // lashes point down when closed
+    const len = l.len * (.55 + .45 * Math.sin(Math.PI * l.t));
+    const ex = x + (side + l.j) * len, ey = y - dir * fall * len * .55;
+    const cx = x + side * len * .25, cy = y + dir * len * .25;
+    g.fillStyle = top ? 'rgba(10,6,4,.95)' : 'rgba(22,13,9,.8)';
+    g.beginPath(); g.moveTo(x - l.w / 2, y);
+    g.quadraticCurveTo(cx - l.w / 2, cy, ex, ey);
+    g.quadraticCurveTo(cx + l.w / 2, cy, x + l.w / 2, y); g.fill();
+  }
+}
+
+let W, H, S, mx = 0, my = 0, last = -9999;
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = cv.width = innerWidth * d; H = cv.height = innerHeight * d;
+  S = Math.min(W / 720, H / 460);
+  CW = 7 * d; CH = 10 * d;
+  buf.width = Math.ceil(W / CW); buf.height = Math.ceil(H / CH);
+  out.font = `bold ${11 * d}px monospace`; out.textBaseline = 'top';
+}
+addEventListener('resize', resize); resize();
+function point(e) {
+  const d = cv.width / innerWidth;
+  mx = (e.clientX * d - W / 2) / S; my = (e.clientY * d - H / 2) / S;
+  last = performance.now();
+}
+addEventListener('pointermove', point); addEventListener('pointerdown', point);
+
+let gx = 0, gy = 0, pup = 48, blinkAt = 2500, blinkStart = -999, sacAt = 0, jx = 0, jy = 0, idle = [0, 0];
+function frame(t) {
+  if (t > sacAt) {
+    const amp = lerp(.003, .16, nerve * nerve);
+    jx = rnd(-amp, amp); jy = rnd(-amp, amp) * .6; sacAt = t + lerp(1100, 90, nerve) * rnd(.5, 1.5);
+    if (Math.random() < .35) idle = [rnd(-350, 350), rnd(-150, 150)];
+  }
+  const [px, py] = t - last > 4000 ? idle : [mx, my];
+  const tx = clamp(Math.atan(px / 520), -.55, .55) + jx;
+  const ty = clamp(Math.atan(py / 520), -.34, .34) + jy;
+  if (Math.hypot(tx - gx, ty - gy) > .45 && t - blinkStart > 1500) blinkStart = t;
+  const quick = lerp(.12, .4, nerve);
+  gx += (tx - gx) * quick; gy += (ty - gy) * quick;
+  if (t > blinkAt) { blinkStart = t; blinkAt = t + lerp(6500, 600, nerve) * rnd(.6, 1.4); }
+  const bp = (t - blinkStart) / lerp(300, 160, nerve);
+  const open = bp >= 0 && bp < 1 ? 1 - Math.sin(Math.PI * Math.pow(bp, .75)) : 1;
+  const near = clamp(Math.hypot(px, py) / 500, 0, 1);
+  pup += (lerp(62, 38, near) + Math.sin(t / 730) * 1.6 - pup) * .04;
+
+  const lx = gx * 40, ly = gy * 120;
+  const lift = clamp(-gy / .34, 0, 1); // 0 to 1 as the eye looks up
+  const lowC = [[-170, LOW[0] + ly * .2 + lift * 20], [160, LOW[1] + ly * .2 + lift * 20]];
+  const fullUp = [[-200 + lx * .5, UP[0] + ly * .6 - lift * 75], [80 + lx * .5, UP[1] + ly * .6 - lift * 75]];
+  const up = fullUp.map((p, i) => [p[0], lerp(lowC[i][1], p[1], open)]);
+
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = BG; g.fillRect(0, 0, buf.width, buf.height);
+  g.setTransform(S / CW, 0, 0, S / CH, W / 2 / CW, H / 2 / CH);
+
+  const aperture = () => {
+    g.moveTo(...IN); lidCurve(up);
+    g.bezierCurveTo(lowC[1][0], lowC[1][1], lowC[0][0], lowC[0][1], ...IN);
+  };
+  g.save(); g.beginPath(); aperture(); g.clip();
+  g.fillStyle = radial(-20, -10, 40, 360, [[0,'#c9c4c2'],[.45,'#8f8583'],[.72,'#4a2a28'],[1,'#000']]);
+  g.fillRect(-340, -260, 680, 520);
+  const ex = Math.sin(gx) * R * .72, ey = Math.sin(gy) * R * .72;
+  g.drawImage(veins, ex - 450, ey - 450);
+
+  const a = Math.atan2(ey, ex), squash = Math.cos(Math.min(Math.hypot(gx, gy), .8));
+  g.save(); g.translate(ex, ey); g.rotate(a); g.scale(squash, 1); g.rotate(-a);
+  disc(g, 0, 0, IR * 1.14, radial(0, 0, IR * .93, IR * 1.14, [[0,'rgba(30,40,45,.85)'],[1,'rgba(60,55,55,0)']]));
+  g.drawImage(iris, -IR * 1.024, -IR * 1.024, IR * 2.048, IR * 2.048);
+  disc(g, 0, 0, pup * 1.16, radial(0, 0, pup * .92, pup * 1.16, [[0,'#020101'],[.4,'rgba(25,12,4,.85)'],[1,'rgba(40,20,5,0)']]));
+  disc(g, 0, 0, pup, '#020203');
+  // light passing through the cornea brightens the far side of the iris
+  g.globalCompositeOperation = 'screen';
+  disc(g, 0, 0, IR, radial(40, 55, 0, 100, [[0,`rgba(${glow},.45)`],[1,'rgba(0,0,0,0)']]));
+  const pulse = .3 + .08 * Math.sin(t / 600);
+  disc(g, 0, 0, IR * 1.9, radial(0, 0, pup, IR * 1.9, [[0,'rgba(0,0,0,0)'],[.25,`rgba(${glow},${pulse})`],[1,'rgba(0,0,0,0)']]));
+  g.restore();
+
+  // shadow cast by the upper lid
+  for (let i = 0; i < 9; i++) {
+    g.beginPath(); g.moveTo(...IN); lidCurve(up);
+    g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 6 + i * 8; g.stroke();
+    g.beginPath(); g.moveTo(...IN); g.bezierCurveTo(...lowC[0], ...lowC[1], ...OUT);
+    g.strokeStyle = 'rgba(0,0,0,.14)'; g.lineWidth = 4 + i * 5; g.stroke();
+  }
+  // wet reflections
+  const rx = ex * .45 - 42, ry = ey * .45 - 45;
+  g.save(); g.translate(rx, ry); g.rotate(-.12);
+  g.shadowColor = '#dcebff'; g.shadowBlur = 14 * S; g.fillStyle = 'rgba(240,247,255,.88)';
+  g.beginPath(); g.moveTo(-18, -14); g.quadraticCurveTo(2, -22, 20, -13);
+  g.lineTo(17, 13); g.quadraticCurveTo(0, 9, -17, 15); g.closePath(); g.fill();
+  g.shadowBlur = 0; g.fillStyle = 'rgba(40,55,70,.7)'; g.fillRect(-1, -20, 3, 33);
+  g.restore();
+  disc(g, ex * .45 + 55, ey * .45 + 34, 6, 'rgba(235,245,255,.6)');
+  g.restore();
+
+  ascii(t, Math.hypot(tx - gx, ty - gy), open);
+  requestAnimationFrame(frame);
+}
+
+// turns the hidden eye into characters, with ember trails, a scan wave and glitching
+function ascii(t, speed, open) {
+  const cols = buf.width, rows = buf.height, px = g.getImageData(0, 0, cols, rows).data;
+  out.fillStyle = 'rgba(0,0,0,.42)'; out.fillRect(0, 0, W, H);
+  const wave = (t / 28) % (rows + 30);
+  const glitch = speed > .12 || open < .7 ? .18 : .006;
+  for (let y = 0; y < rows; y++) {
+    const shift = Math.random() < glitch ? rnd(-6, 6) * CW : 0;
+    const boost = Math.abs(y - wave) < 2 ? 1.8 : 1.2;
+    for (let x = 0; x < cols; x++) {
+      const i = (y * cols + x) * 4, r = px[i], gr = px[i + 1], b = px[i + 2];
+      const lum = (r * .4 + gr * .45 + b * .15) / 255;
+      if (lum < .035) continue;
+      const ch = Math.random() < .025 ? NOISE[Math.random() * NOISE.length | 0]
+        : RAMP[Math.min(RAMP.length - 1, 1 + Math.sqrt(lum) * (RAMP.length - 1) | 0)];
+      out.fillStyle = `rgb(${r * boost | 0},${gr * boost | 0},${b * boost | 0})`;
+      out.fillText(ch, x * CW + shift, y * CH);
+    }
+  }
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
